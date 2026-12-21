@@ -4,7 +4,10 @@ Type an instruction in plain English or Hebrew ("create a backup folder and copy
 
 The project was built as a **prompt-engineering exercise**: the interesting part is not the ~80 lines of Python, but the five iterations of the system prompt in [`prompts.py`](prompts.py) and what each one fixed.
 
-<!-- DEMO: screen recording — typing a Hebrew instruction, the generated command, and the terminal output; then a blocked "format C:" request -->
+<p align="center">
+  <img src="docs/demo.gif" alt="Hebrew instructions turned into commands that run in a Docker container, and a blocked format C: request" width="900">
+</p>
+<p align="center"><sub>Demo with Hebrew and English subtitles · <a href="docs/demo.webm">sharper video (webm)</a></sub></p>
 
 ## How it works
 

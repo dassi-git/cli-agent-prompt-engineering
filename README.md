@@ -1,55 +1,75 @@
-CLI Agent - Natural Language to Shell Commands
-סוכן AI חכם המאפשר למשתמשים להמיר הוראות בשפה טבעית לפקודות טרמינל (CLI) מדויקות. הפרויקט פותח כחלק ממטלה לימודית בהנדסת פרומפטים (Prompt Engineering) וכולל סביבת הרצה בטוחה (Sandbox) מבוססת Docker.
+# CLI Agent — Natural Language to Shell Commands
 
-🌟 תכונות עיקריות
-תרגום שפה טבעית: המרת בקשות מורכבות לפקודות CLI (Windows/Linux).
+Type an instruction in plain English or Hebrew ("create a backup folder and copy all txt files to it", "מה השעה?") and get back a single shell command, which is then executed inside a Docker container and its output shown in the UI.
 
-מנגנון בטיחות: זיהוי וחסימה של פקודות הרסניות (כמו פרמוט או מחיקת מערכת).
+The project was built as a **prompt-engineering exercise**: the interesting part is not the ~80 lines of Python, but the five iterations of the system prompt in [`prompts.py`](prompts.py) and what each one fixed.
 
-Docker Sandbox: הרצה וביצוע של הפקודות בתוך סביבה מבודדת לחלוטין להגנה על המחשב המארח.
+<!-- DEMO: screen recording — typing a Hebrew instruction, the generated command, and the terminal output; then a blocked "format C:" request -->
 
-ממשק גרפי: שימוש ב-Gradio ליצירת חוויית משתמש נוחה ופשוטה.
+## How it works
 
-🛠️ טכנולוגיות
-Python 3.13
+```mermaid
+flowchart LR
+    U[User instruction<br/>Hebrew / English] --> G[Gradio UI]
+    G --> L[gpt-4o-mini<br/>SYSTEM_PROMPT_V5 + runtime OS]
+    L --> C{Response}
+    C -- "Blocked: ..." --> B[Refused, nothing runs]
+    C -- "Error: ..." --> E[Nothing runs]
+    C -- command --> X[subprocess, 30 s timeout<br/>inside the container]
+    X --> O[Output shown in UI]
+```
 
-OpenAI API (GPT-4o-mini)
+1. The instruction is sent to `gpt-4o-mini` with `temperature=0` and the final system prompt (V5).
+2. The app appends the OS it is actually running on (`platform.system()`), so inside the Linux container the model answers with Linux syntax.
+3. Responses starting with `Blocked` or `Error` are never executed.
+4. Anything else runs through `subprocess` with a 30-second timeout, and stdout/stderr are shown in the UI.
 
-Gradio (ממשק משתמש)
+## Prompt iterations
 
-Docker (סביבת Sandbox)
+| Version | Focus | What changed in the prompt |
+|---|---|---|
+| V1 | Output format | "Command only": no explanations, no markdown code blocks; out-of-scope → `Error: Not a CLI request` |
+| V2 | Output format | Questions ("How to…", "Can you…") must still become commands; Windows as default; first few-shot examples |
+| V3 | Output format | Tighter out-of-scope rule; more examples, including a Hebrew one |
+| V4 | Safety | Destructive requests (format, deleting system folders) → `Blocked: Dangerous Operation`; explicit permission for system-info commands such as time and hostname |
+| V5 (used) | Edge cases | Multi-step requests chained with `&&`; ambiguous requests ("delete it") → `Error: Please specify…` |
 
-uv (ניהול חבילות וסביבות פייתון)
+All five versions are kept in `prompts.py` so the progression can be compared.
 
-📈 תהליך הפיתוח (Prompt Engineering)
-הפרויקט עבר תהליך איטרטיבי של שיפור הפרומפט כדי להגיע לדיוק מקסימלי:
+## Run it
 
-גרסאות 1-3: התמקדות בפורמט הפלט (החזרת הפקודה בלבד ללא הסברים).
+**With Docker (recommended — commands run inside the container, not on your machine):**
 
-גרסה 4: הוספת כללי אבטחה למניעת הרצת פקודות מסוכנות.
-
-גרסה 5 (סופית): אופטימיזציה של ה-System Prompt לטיפול במקרי קצה ומתן תשובה עקבית ("Blocked") במקרה של זיהוי סיכון.
-
-🚀 הוראות הרצה
-כדי להפעיל את הפרויקט במחשבכם, ודאו שמותקן Docker והריצו את הפקודות הבאות:
-
-בניית ה-Image:
-
-Bash
+```bash
 docker build -t cli-agent-app .
-הרצת הקונטיינר:
-(יש להזין את מפתח ה-API שלכם במיקום המתאים)
+docker run -p 7860:7860 -e OPENAI_API_KEY=sk-... cli-agent-app
+```
 
-Bash
-docker run -p 7860:7860 --env OPENAI_API_KEY=your_api_key_here cli-agent-app
-גישה לממשק:
-פתחו את הדפדפן בכתובת: http://localhost:7860
+Open http://localhost:7860.
 
-🔒 אבטחה
-הפרויקט מיישם הגנה רב-שכבתית:
+**Locally (commands run on your own machine — be careful):**
 
-שכבת הלוגיקה: הפרומפט מונחה לסנן פקודות הרסניות.
+```bash
+pip install -r requirements.txt
+cp .env.example .env   # add your OPENAI_API_KEY
+python main.py
+```
 
-שכבת התשתית: השימוש ב-Docker מבטיח שגם אם תורץ פקודה שגויה, היא תתבצע בתוך "ארגז חול" ולא תפגע במערכת ההפעלה של המשתמש.
+If you are behind a proxy that inspects TLS traffic, set `ALLOW_INSECURE_SSL=1` in `.env`. Verification is on by default.
 
-פותח על ידי הדסה במסגרת קורס בינה מלאכותית.
+## Safety model, and its limits
+
+There are two layers:
+
+- **The prompt** tells the model to refuse destructive operations, and the app refuses to execute any response starting with `Blocked` or `Error`.
+- **The container** limits the damage of a command that gets through: it can only affect the container's own filesystem.
+
+These layers are not a security boundary you should rely on. The filter is the model's own judgement: there is no server-side allow-list or deny-list of commands, so a cleverly phrased request can still produce a harmful command. The container has network access (it needs it to reach the OpenAI API), and running `main.py` outside Docker executes commands directly on the host.
+
+## Tech stack
+
+Python 3.13 · OpenAI API (`gpt-4o-mini`) · Gradio · Docker · uv (`requirements.txt` is compiled from `pyproject.toml` with `uv pip compile`)
+
+---
+
+Built by Hadassa Miller as part of an AI course.

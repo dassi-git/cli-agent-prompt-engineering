@@ -43,7 +43,7 @@ GUIDELINES:
 EXAMPLES:
 User: "how to make a new folder" -> mkdir new_folder
 User: "I want to see my ip address" -> ipconfig
-r'User: "delete all files in downloads" -> del /q downloads\*'
+r'User: "delete all files in downloads" -> del /q downloads\\*'
 User: "מה השם של המחשב?" -> hostname
 """
 

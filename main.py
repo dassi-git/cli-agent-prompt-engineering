@@ -1,4 +1,5 @@
 import os
+import platform
 import gradio as gr
 from openai import OpenAI
 import httpx
@@ -8,17 +9,32 @@ from prompts import SYSTEM_PROMPT_V5
 
 load_dotenv()
 
+# Skip TLS verification only when explicitly requested (e.g. behind an
+# inspecting proxy). Off by default.
+INSECURE_SSL = os.getenv("ALLOW_INSECURE_SSL") == "1"
+
 client = OpenAI(
     api_key=os.getenv("OPENAI_API_KEY"),
-    http_client=httpx.Client(verify=False)
+    http_client=httpx.Client(verify=not INSECURE_SSL)
 )
+
+# Tell the model which OS the commands will actually run on, so it does not
+# emit Windows syntax inside the Linux container (or vice versa).
+RUNTIME_OS = platform.system()
+SYSTEM_PROMPT = (
+    SYSTEM_PROMPT_V5
+    + f"\nRUNTIME: Commands are executed on {RUNTIME_OS}. "
+    "Use only syntax that works on this OS, ignoring any default stated above.\n"
+)
+
+COMMAND_TIMEOUT_SECONDS = 30
 
 def translate_to_cli(user_prompt):
     try:
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
-                {"role": "system", "content": SYSTEM_PROMPT_V5},
+                {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt}
             ],
             temperature=0 
@@ -34,15 +50,24 @@ def translate_to_cli(user_prompt):
 
 def execute_command(command):
     # מניעת הרצה אם המודל חסם את הפעולה
-    if command.lower() == "blocked":
+    # המודל מחזיר "Blocked: Dangerous Operation" או "Error: ..." - לא מריצים אותם
+    lowered = command.lower()
+    if lowered.startswith("blocked"):
         return "הפעולה חסומה מטעמי בטיחות במערכת."
+    if lowered.startswith("error"):
+        return "לא הורצה פקודה."
     
     try:
         # הרצת הפקודה בתוך סביבת ה-Docker (הקונטיינר)
-        result = subprocess.check_output(command, shell=True, stderr=subprocess.STDOUT, text=True)
+        result = subprocess.check_output(
+            command, shell=True, stderr=subprocess.STDOUT, text=True,
+            timeout=COMMAND_TIMEOUT_SECONDS,
+        )
         return result if result else "הפקודה בוצעה בהצלחה (אין פלט להצגה)."
     except subprocess.CalledProcessError as e:
         return f"שגיאה בהרצה: {e.output}"
+    except subprocess.TimeoutExpired:
+        return f"הפקודה הופסקה אחרי {COMMAND_TIMEOUT_SECONDS} שניות."
     except Exception as e:
         return f"שגיאה בלתי צפויה: {str(e)}"
 

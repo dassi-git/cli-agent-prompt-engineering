@@ -71,6 +71,13 @@ def execute_command(command):
     except Exception as e:
         return f"שגיאה בלתי צפויה: {str(e)}"
 
+# Hebrew instructions and labels mix in English terms (CLI, file names), and
+# commands are English. Let every field take its direction from its own text,
+# so Hebrew reads right-to-left and commands stay left-to-right.
+BIDI_CSS = """
+textarea, input, [data-testid="block-info"] { unicode-bidi: plaintext; text-align: start; }
+"""
+
 # ממשק Gradio מעודכן
 with gr.Blocks(title="CLI Agent Project") as demo:
     gr.Markdown("## 🤖 CLI Agent - Docker Sandbox Mode")
@@ -93,4 +100,4 @@ with gr.Blocks(title="CLI Agent Project") as demo:
 
 if __name__ == "__main__":
     # שימי לב: הוספת server_name="0.0.0.0" מאפשרת ל-Docker לחשוף את הממשק החוצה
-    demo.launch(server_name="0.0.0.0", server_port=7860)
+    demo.launch(server_name="0.0.0.0", server_port=7860, css=BIDI_CSS)

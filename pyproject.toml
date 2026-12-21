@@ -1,9 +1,9 @@
 [project]
-name = "myproject"
+name = "cli-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "Natural-language to shell commands with gpt-4o-mini, run inside a Docker sandbox"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.13"
 dependencies = [
     "dotenv>=0.9.9",
     "gradio>=6.13.0",

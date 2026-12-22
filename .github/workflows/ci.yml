@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Import the app and build the UI (no API calls)
+        env:
+          OPENAI_API_KEY: sk-dummy
+        run: uv run python -c "import main"
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t cli-agent .
+      - name: Start the container and wait for the UI
+        run: |
+          docker run -d --name app -p 7860:7860 -e OPENAI_API_KEY=sk-dummy cli-agent
+          for i in $(seq 30); do
+            curl -fs http://localhost:7860 >/dev/null && exit 0
+            sleep 2
+          done
+          docker logs app
+          exit 1
